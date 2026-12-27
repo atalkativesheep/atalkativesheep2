@@ -1,4 +1,14 @@
 # -*- coding: utf-8 -*-
+import sys
+from pathlib import Path
+
+# 关键步骤：将 scripts 目录加入 Python 搜索路径
+# 这段代码必须在其他导入之前执行
+root_dir = Path(__file__).resolve().parent
+scripts_dir = root_dir / "scripts"
+if str(scripts_dir) not in sys.path:
+    sys.path.insert(0, str(scripts_dir))
+
 import json
 import os
 from types import SimpleNamespace
@@ -9,8 +19,7 @@ import streamlit as st
 st.set_page_config(page_title="日内板块强度监控", layout="wide")
 st.title("📊 日内板块强度差值监控")
 
-CSV_PATH = "data/intraday_strength.csv"
-
+CSV_PATH = root_dir / "data" / "intraday_strength.csv"
 
 def render(df):
     def tags_of(row):
@@ -40,11 +49,9 @@ def render(df):
     only_hits = st.checkbox("只看命中至少一条标注的板块", value=True)
     view = df[df["标注"] != ""] if only_hits else df
     view = view.sort_values("今日排名", na_position="last")
-
     st.dataframe(view, use_container_width=True, hide_index=True)
 
-
-if os.path.exists(CSV_PATH):
+if CSV_PATH.exists():
     render(pd.read_csv(CSV_PATH))
 else:
     st.warning("还没有 data/intraday_strength.csv。")
@@ -65,11 +72,13 @@ if st.button("🔄 立即抓取一次"):
                     "version_legacy": s.get("version_legacy", "5.19"),
                 }, f, ensure_ascii=False)
 
-            from scripts import intraday_strength
+            # 直接从 scripts 目录导入（现在 sys.path 已包含它）
+            import intraday_strength as _intra
+
             args = SimpleNamespace(
                 config=cfg_path,
-                list="scripts/kpl_list.csv",
-                out=CSV_PATH,
+                list=str(root_dir / "scripts" / "kpl_list.csv"),
+                out=str(CSV_PATH),
                 days=5,
                 top5d=10,
                 limit=50,
@@ -80,7 +89,7 @@ if st.button("🔄 立即抓取一次"):
                 legacy_domain=False,
             )
             with st.spinner("抓取中，约 1~2 分钟..."):
-                intraday_strength.run(args)
+                _intra.run(args)
             st.success("抓取完成，正在刷新")
             st.rerun()
     except Exception as e:
