@@ -1,0 +1,52 @@
+name: Intraday strength refresh
+
+on:
+  schedule:
+    # 交易日 20:00 北京时间 = 12:00 UTC，确保 plate_history 当日数据已入库
+    - cron: "0 12 * * 1-5"
+  workflow_dispatch:        # 允许手动触发
+
+permissions:
+  contents: write# 允许 git push 回仓库
+
+- uses: actions/setup-python@v5:
+  python-version: "3.11":
+    runs-on: ubuntu-latest
+    - name: Install deps:
+      - run: pip install -r requirements.txt: actions/checkout@v4
+
+      - - python-version: "3.11":: runs-on: ubuntu-latest: actions/setup-python@v5
+jobs
+- name: Install deps:- run: pip install -r requirements.txt: actions/checkout@v4
+
+- - name: Materialize kpl_config.json from secrets: actions/setup-python@v5
+run: |:python-version: "3.11"
+
+- usesname
+python scripts/intraday_strength.py\--config kpl_config.json \
+: --out data/intraday_strength.csvpython scripts/intraday_strength.py \|
+          {
+Install depsrun"token"
+: Materialize kpl_config.json from secrets,:
+f
+"user_id""version"es"5.23",
+"user_id""version": "5.23",
+          }
+"device_id": "version_legacy": "5.19",
+
+"token""version_legacy": "5.19"
+useswithnamerun:
+--list scripts/kpl_list.csv \- name
+name|
+rCommit updated CSV{"${{ secrets.KPL_TOKEN }}"
+"$"$cat > kpl_config.json <<EOF: unsecrets.KPL_DEVICE_ID }}": "0": "0":{{ secrets.KPL_USER_ID }}"
+envEOF
+name
+
+name
+F
+- etch intraday strengthPYTHONHTTPSVERIFY
+run
+--config kpl_config.json \
+git add data/intraday_strength.csvgit diff --staged --quiet || git commit -m "choregit push--out data/intraday_strength.csv- name
+bot: Commit updated CSVubuntu-latestgit config user.name "
