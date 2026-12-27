@@ -1,0 +1,6 @@
+kpl_config.json
+scripts/.strength_cache/
+out/
+__pycache__/
+*.pyc
+.streamlit/secrets.toml
