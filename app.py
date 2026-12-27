@@ -1,82 +1,87 @@
 # -*- coding: utf-8 -*-
-importpandasaspd
-importstreamlitasst
+import json
+import os
+from types import SimpleNamespace
+
+import pandas as pd
+import streamlit as st
 
 st.set_page_config(page_title="日内板块强度监控", layout="wide")
 st.title("📊 日内板块强度差值监控")
 
-CSV_PATH ="data/intraday_strength.csv"
-
-try:
-df = pd.read_csv(CSV_PATH)
-except FileNotFoundError:
-st.warning("尚未生成数据。请等待 GitHub Actions 首次运行，或手动触发 workflow。")
-    st.stop()
-
-if df.empty:
-st.warning("CSV 为空。")
-    st.stop()
+CSV_PATH = "data/intraday_strength.csv"
 
 
-def tags_of(row):
-t =[]
-rank = row.get("今日排名")
-st_val = row.get("今日强度")
-if pd.notna(rank) andrank <=10 and pd.notna(st_val) andst_val >1500:
-t.append("🔥日内强")
-fs = row.get("5日累计强度")
-r5 = row.get("5日排名")
-if pd.notna(fs) andfs >5000 and pd.notna(r5) andr5 <=10:
-t.append("📈5日强")
-d = row.get("强度差")
-if pd.notna(d) and 1000< d <6500:
-t.append("⚡差值优")
-return " ".join(t)
+def render(df):
+    def tags_of(row):
+        t = []
+        rank = row.get("今日排名")
+        st_val = row.get("今日强度")
+        if pd.notna(rank) and rank <= 10 and pd.notna(st_val) and st_val > 1500:
+            t.append("🔥日内强")
+        fs = row.get("5日累计强度")
+        r5 = row.get("5日排名")
+        if pd.notna(fs) and fs > 5000 and pd.notna(r5) and r5 <= 10:
+            t.append("📈5日强")
+        d = row.get("强度差")
+        if pd.notna(d) and 1000 < d < 6500:
+            t.append("⚡差值优")
+        return " ".join(t)
+
+    df = df.copy()
+    df["标注"] = df.apply(tags_of, axis=1)
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("板块总数", len(df))
+    c2.metric("🔥 日内强", int(df["标注"].str.contains("日内强").sum()))
+    c3.metric("📈 5日强", int(df["标注"].str.contains("5日强").sum()))
+    c4.metric("⚡ 差值优", int(df["标注"].str.contains("差值优").sum()))
+
+    only_hits = st.checkbox("只看命中至少一条标注的板块", value=True)
+    view = df[df["标注"] != ""] if only_hits else df
+    view = view.sort_values("今日排名", na_position="last")
+
+    st.dataframe(view, use_container_width=True, hide_index=True)
 
 
-df["标注"]= df.apply(tags_of, axis=1)
+if os.path.exists(CSV_PATH):
+    render(pd.read_csv(CSV_PATH))
+else:
+    st.warning("还没有 data/intraday_strength.csv。")
 
-# 顶部指标
-c1, c2, c3, c4 = st.columns(4)
-c1.metric("板块总数", len(df))
-c2.metric("🔥 日内强", int(df["标注"].str.contains("日内强").sum()))
-c3.metric("📈 5日强", int(df["标注"].str.contains("5日强").sum()))
-c4.metric("⚡ 差值优", int(df["标注"].str.contains("差值优").sum()))
-
-st.divider()
-
-only_hits = st.checkbox("只看命中至少一条标注的板块", value=True)
-view = df[df["标注"] != ""] if only_hits elsedf
-
-view = view.sort_values("今日排名", na_position="last")
-
-# 让标注列高亮显示
-def highlight_tags(col):
-styles =[]
-forvin col:
-if "日内强" in str(v):
-            styles.append("background-color:#ffd6d6;color:#b00")
-elif "差值优" in str(v):
-            styles.append("background-color:#fff3c4;color:#8a5a00")
-elif "5日强" in str(v):
-            styles.append("background-color:#d6f5d6;color:#075")
+if st.button("🔄 立即抓取一次"):
+    try:
+        if "kpl" not in st.secrets:
+            st.error("请先在 Streamlit Cloud 的 Secrets 里配置 [kpl] device_id / token")
         else:
-            styles.append("")
-returnstyles
+            cfg_path = "/tmp/kpl_config.json"
+            s = st.secrets["kpl"]
+            with open(cfg_path, "w", encoding="utf-8") as f:
+                json.dump({
+                    "device_id": s.get("device_id", ""),
+                    "token": s.get("token", ""),
+                    "user_id": s.get("user_id", ""),
+                    "version": s.get("version", "5.23"),
+                    "version_legacy": s.get("version_legacy", "5.19"),
+                }, f, ensure_ascii=False)
 
-
-st.dataframe(
-    view.style.apply(highlight_tags, subset=["标注"]),
-    use_container_width=True,
-    hide_index=True,
-    column_config={
-        "今日强度": st.column_config.NumberColumn(format="%.1f"),
-        "昨日强度": st.column_config.NumberColumn(format="%.1f"),
-        "强度差": st.column_config.NumberColumn(format="%.1f"),
-        "5日累计强度": st.column_config.NumberColumn(format="%.1f"),
-        "今日排名": st.column_config.NumberColumn(format="%d"),
-        "5日排名": st.column_config.NumberColumn(format="%d"),
-    },
-)
-
-st.caption("数据由 GitHub Actions 每个交易日收盘后更新；本应用只读取仓库中的 CSV，不联网抓取。")
+            from scripts import intraday_strength
+            args = SimpleNamespace(
+                config=cfg_path,
+                list="scripts/kpl_list.csv",
+                out=CSV_PATH,
+                days=5,
+                top5d=10,
+                limit=50,
+                sleep=0.6,
+                today_offset=0,
+                encoding="utf-8-sig",
+                verbose=False,
+                legacy_domain=False,
+            )
+            with st.spinner("抓取中，约 1~2 分钟..."):
+                intraday_strength.run(args)
+            st.success("抓取完成，正在刷新")
+            st.rerun()
+    except Exception as e:
+        st.error(f"抓取失败：{e}")
